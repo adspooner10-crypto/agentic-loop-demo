@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+runs/
+sample_workspace/.agent_memory.json
+sample_workspace/reports/*
+!sample_workspace/reports/.gitkeep
+.venv/

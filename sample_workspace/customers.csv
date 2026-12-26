@@ -1,0 +1,11 @@
+customer_id,name,segment,region
+C001,Northwind Traders,enterprise,Midwest
+C002,Bluebird Cafe,smb,South
+C003,Apex Robotics,enterprise,West
+C004,Greenleaf Grocers,smb,Northeast
+C005,Summit Health,enterprise,Midwest
+C006,Riverbend Books,smb,South
+C007,Ironclad Logistics,mid-market,Midwest
+C008,Lumen Studios,mid-market,West
+C009,Harbor Dental,smb,Northeast
+C010,Cobalt Systems,mid-market,South
