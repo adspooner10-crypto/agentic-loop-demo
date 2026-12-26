@@ -23,7 +23,8 @@ The model decides **what** to do next. The harness decides **whether it may** an
 ```bash
 pip install -r requirements.txt
 python -m agent --offline --yes      # scripted model, real tools, real trace
-python -m pytest -q                  # 35 tests, no network
+python -m pytest -q                  # 45 tests, no network
+python -m agent --verify --offline --yes   # two agents: generator and verifier
 ```
 
 `--offline` replays a scripted set of model turns, but everything else is real: the tools query the actual CSVs, the SQL error comes from SQLite, the approval gate fires, memory is saved and a trace is written to `runs/`. The script includes one deliberate mistake so you can watch the agent recover.
@@ -34,6 +35,7 @@ python -m pytest -q                  # 35 tests, no network
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 python -m agent                       # the demo task; asks before every file write
 python -m agent "Which region had the most refunds?" --read-only
+python -m agent --verify              # a second agent checks the answer before you get it
 python -m evals.run_evals             # 4 eval cases, live (costs a few cents)
 ```
 
@@ -107,6 +109,44 @@ Two rules hold throughout:
 
 ---
 
+## Multi-agent: generator and verifier
+
+[`agent/verify.py`](agent/verify.py) adds a second agent whose only job is to check the first one's work. It reuses the same loop; what changes is the role.
+
+```
+┌───────────┐  answer + report   ┌─────────────────────────────────┐
+│ GENERATOR │ ─────────────────▶ │ VERIFIER                        │
+│ (loop.py) │                    │ 1. code checks (cheap, exact)   │
+│           │ ◀───────────────── │ 2. verifier agent (read-only,   │
+└───────────┘   failures as      │    recomputes the numbers)      │
+                feedback         └─────────────────────────────────┘
+      repeat until it passes, or max_rounds (default 3) is reached
+```
+
+**How a round works.**
+1. **Generate.** The generator runs the normal loop on the task. From round 2 on, the task includes the reviewer's failures, and the run starts with a fresh context so the generator fixes the work instead of defending its first attempt.
+2. **Check in code first.** Criteria with a `check` function run as plain Python: is the report saved, does the answer state a percentage. They're exact and free, and when one fails the verifier agent isn't called at all.
+3. **Then the verifier agent.** For criteria code can't judge ("refunds are excluded", "the numbers match"), a second agent reviews the result. It has read tools and a `submit_verdict` tool, and nothing that writes, so it can't quietly fix the work itself. It sees the generator's final answer and report, never its reasoning, and it recomputes every number with its own SQL.
+4. **Pass, or send the failures back.** Each failure says what's wrong and what's correct, so the generator can act on it.
+
+**What the offline demo shows.** In round 1 the generator skips the README and counts refunded orders. Both code checks pass, because the report exists and a share is stated. The verifier reads the README, reruns the queries and rejects it: completed Q3 revenue is $155,475.89, not $195,038.12. In round 2 the generator reads the feedback, fixes the filter and passes.
+
+```
+=== verdict for round 1 (verifier): REJECTED ===
+    - refunds_excluded: the numbers include refunded orders. Only status = 'completed' counts as revenue.
+    - numbers_match: completed Q3 revenue is $155,475.89, not $195,038.12 ...
+=== verdict for round 2 (verifier): PASSED ===
+◆ passed after 2 round(s), $0.1274 in total
+```
+
+**Stop conditions.** `passed`; `rejected` after `max_rounds`; `generator_failed` if the generator's own loop stops early; `verifier_error` if the verifier never submits a verdict (a missing verdict never counts as a pass); `budget_exceeded`, with one budget shared by every round of both agents.
+
+**When to use it.** When there are clear criteria to check against, like tests, a schema or numbers that can be recomputed, and a wrong answer costs more than a second model call. Put every criterion you can into code; use the verifier agent for the rest.
+
+Tests: [`tests/test_verify.py`](tests/test_verify.py) covers the two-round demo, feedback reaching the generator, the verifier's read-only tools, the verifier not seeing the generator's reasoning, code checks skipping the verifier, the retry limit, a missing verdict, a failed generator and the shared budget.
+
+---
+
 ## The 10 concepts, and where each one lives
 
 | # | Concept | In this repo | Proved by |
@@ -116,7 +156,7 @@ Two rules hold throughout:
 | 3 | Context engineering | Big tool outputs truncated on the way in, with a pointer to page through; append-only history; retrieval on demand (`read_file` offset, SQL row limit) | `test_big_tool_output_is_truncated`, `test_history_is_append_only` |
 | 4 | Tool design | Five tools with clear names and descriptions, strict schemas validated again on our side, errors that say how to fix the call ([workspace_tools.py](agent/workspace_tools.py)) | `test_validation_messages_name_the_fix`, `test_tool_error_is_fed_back_and_agent_recovers` |
 | 5 | Memory architecture | Short-term: the message list. Long-term: a capped notes file written only through `save_note`, loaded into the next run's system prompt ([memory.py](agent/memory.py)) | `test_memory_persists_into_the_next_run` |
-| 6 | Orchestration | Deliberately a single agent. See "Why one agent" below. | |
+| 6 | Orchestration | Single agent by default; the generator and verifier pattern adds a read-only reviewer agent with a retry limit ([verify.py](agent/verify.py)) | `test_verifier_catches_the_mistake_and_round_two_passes`, `test_verifier_is_read_only` |
 | 7 | Guardrails and permissions | Read / write / memory tiers; tools outside the run's tiers are hidden and also refused; path sandbox (no `..`, absolute paths or symlink escapes); writes only under `reports/`; SQL limited to one SELECT on a `query_only` connection ([guardrails.py](agent/guardrails.py)) | `test_read_only_run_hides_and_blocks_write_tools`, `test_paths_cannot_escape_the_workspace`, `test_sql_is_read_only` |
 | 8 | Evals | Outcome checks plus trajectory checks over the trace, 4 cases built from real failure modes ([evals/](evals/)) | `test_outcome_catches_counting_refunds`, `test_trajectory_catches_skipping_the_readme` |
 | 9 | Human in the loop | Every write waits for a y/N; no terminal means deny; a decline goes back to the model as "don't retry, finish without it" | `test_human_can_decline_a_write` |
@@ -128,7 +168,7 @@ Two rules hold throughout:
 
 **Why a hand-written loop.** The Anthropic SDK has a tool runner that would drive this loop for you, and for many apps that's the right call. Here the point is the control flow: approval gates that can stop a call, loop detection, budget checks between steps, custom tracing. The SDK docs recommend the manual loop for exactly those needs, and it makes the system easy to explain.
 
-**Why one agent.** Multi-agent setups (an orchestrator handing work to specialist workers) earn their cost when work fans out across many independent sources. This task is sequential: read the notes, query, write. One agent with good tools is cheaper, faster and far easier to debug. If the task became "analyze 200 regional exports", I'd split the reading across workers and keep one agent to combine the results.
+**Why one agent, plus a verifier.** Multi-agent setups (an orchestrator handing work to specialist workers) earn their cost when work fans out across many independent sources. This task is sequential: read the notes, query, write. One agent with good tools is cheaper, faster and far easier to debug. The one second agent worth adding here is a verifier, because the answer has criteria that can be checked and a wrong number is costly. If the task became "analyze 200 regional exports", I'd split the reading across workers and keep one agent to combine the results.
 
 **Why validate when the API already enforces the schema.** `strict: true` makes Claude's arguments match the schema, but the executor validates again anyway. The harness shouldn't trust any single layer, and the same executor serves the scripted model in tests, which has no such guarantee.
 
@@ -153,6 +193,7 @@ Two rules hold throughout:
 ```
 agent/
   loop.py             the agent loop (start here)
+  verify.py           generator and verifier: a second agent checks the work
   executor.py         one tool call through every safety layer
   tools.py            Tool type, registry, schema validation, timeouts
   workspace_tools.py  list_files, read_file, run_sql, write_file, save_note
@@ -162,10 +203,10 @@ agent/
   model.py            Claude API adapter + scripted model for tests
   trace.py            JSONL tracing and replay
   config.py           every limit in one place
-  demo.py             the scripted offline run
+  demo.py             the scripted offline runs
 evals/
   cases.json          4 eval cases (outcome + trajectory)
   run_evals.py        eval runner
-tests/                35 tests, all offline
+tests/                45 tests, all offline
 sample_workspace/     customers.csv, orders.csv, README.txt
 ```

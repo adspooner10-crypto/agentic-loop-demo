@@ -67,8 +67,9 @@ def run_agent(
     approver: Approver,
     memory: MemoryStore,
     tracer: Tracer,
+    system_prompt: str = SYSTEM_PROMPT,
 ) -> RunResult:
-    system = SYSTEM_PROMPT.format(memory=memory.as_prompt())
+    system = system_prompt.format(memory=memory.as_prompt())
     tools = [t.to_api() for t in registry.offered(config.allowed_permissions)]  # scoped per run
     executor = ToolExecutor(registry, config, approver, tracer)
     budget = Budget(config)

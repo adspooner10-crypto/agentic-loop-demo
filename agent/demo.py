@@ -74,3 +74,92 @@ def demo_model() -> ScriptedModel:
             ),
         ]
     )
+
+
+# --- Generator and verifier demo ---------------------------------------------
+# Round 1: the generator skips the README and counts refunded orders. The code
+# checks pass (the report exists, a share is stated), but the verifier agent
+# recomputes the numbers and rejects it. Round 2: the generator reads the
+# feedback, fixes the query, and the verifier passes it.
+
+ALL_ORDERS_TOP3_SQL = TOP3_SQL.replace("o.status = 'completed' AND ", "")
+ALL_ORDERS_TOTAL_SQL = TOTAL_SQL.replace("status = 'completed' AND ", "")
+
+WRONG_REPORT = """# Q3 2026: top customers by revenue
+
+| Rank | Customer | Revenue (USD) |
+|---|---|---:|
+| 1 | Apex Robotics | 43,297.95 |
+| 2 | Summit Health | 36,884.40 |
+| 3 | Northwind Traders | 36,400.26 |
+
+The top 3 brought in $116,582.61 of $195,038.12 (59.8%).
+"""
+
+
+def verify_demo_models() -> tuple[ScriptedModel, ScriptedModel]:
+    generator = ScriptedModel(
+        [
+            # Round 1: rushed, skips the README.
+            call(("list_files", {"path": "."}), text="Looking at the data."),
+            call(
+                ("run_sql", {"query": ALL_ORDERS_TOP3_SQL}),
+                ("run_sql", {"query": ALL_ORDERS_TOTAL_SQL}),
+                text="Querying Q3 revenue by customer and the Q3 total.",
+            ),
+            call(("write_file", {"path": "reports/q3_top_customers.md", "content": WRONG_REPORT}), text="Writing the report."),
+            say(
+                "The top 3 Q3 customers were Apex Robotics, Summit Health and Northwind Traders, with "
+                "$116,582.61 of $195,038.12 in Q3 revenue (59.8%). The report is in reports/q3_top_customers.md."
+            ),
+            # Round 2: fresh run with the reviewer's feedback in the task.
+            call(("read_file", {"path": "README.txt"}), text="The reviewer says refunds must be excluded. Checking the README."),
+            call(
+                ("run_sql", {"query": TOP3_SQL}),
+                ("run_sql", {"query": TOTAL_SQL}),
+                text="Only completed orders count. Rerunning both queries with that filter.",
+            ),
+            call(("write_file", {"path": "reports/q3_top_customers.md", "content": REPORT}), text="Rewriting the report."),
+            say(
+                "The top 3 Q3 2026 customers were Apex Robotics ($43,297.95), Northwind Traders ($31,966.17) "
+                "and Summit Health ($29,782.59). Together they brought in $105,046.71, which is 67.6% of the "
+                "$155,475.89 in completed Q3 revenue. Refunded orders are excluded. The report is in "
+                "reports/q3_top_customers.md."
+            ),
+        ]
+    )
+    verifier = ScriptedModel(
+        [
+            # Review of round 1: recomputes and rejects.
+            call(("read_file", {"path": "README.txt"}), text="Reading the rules the work must follow."),
+            call(
+                ("run_sql", {"query": TOP3_SQL}),
+                ("run_sql", {"query": TOTAL_SQL}),
+                text="The README says only completed orders count. Recomputing with that rule.",
+            ),
+            call(
+                (
+                    "submit_verdict",
+                    {
+                        "passed": False,
+                        "failures": [
+                            "refunds_excluded: the numbers include refunded orders. Only status = 'completed' counts as revenue.",
+                            "numbers_match: completed Q3 revenue is $155,475.89, not $195,038.12, and the top 3 are "
+                            "Apex Robotics, Northwind Traders and Summit Health, in that order.",
+                        ],
+                    },
+                ),
+                text="The numbers don't match. Recording the failures.",
+            ),
+            say("Rejected: refunded orders were counted."),
+            # Review of round 2: recomputes and passes.
+            call(
+                ("run_sql", {"query": TOP3_SQL}),
+                ("run_sql", {"query": TOTAL_SQL}),
+                text="Recomputing the new numbers.",
+            ),
+            call(("submit_verdict", {"passed": True, "failures": []}), text="Every number matches and refunds are excluded."),
+            say("Passed."),
+        ]
+    )
+    return generator, verifier

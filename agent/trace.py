@@ -52,7 +52,7 @@ class Tracer:
 def format_event(e: dict) -> str:
     kind = e["event"]
     if kind == "run_start":
-        return f"▶ run {e['run_id']}  model={e['model']}  task: {e['task'][:80]}"
+        return f"▶ run {e['run_id']}  model={e['model']}  task: {' '.join(e['task'].split())[:80]}"
     if kind == "model_call":
         u = e.get("usage", {})
         return (
@@ -71,6 +71,17 @@ def format_event(e: dict) -> str:
         return f"    approval for {e['tool']}: {'granted' if e['approved'] else 'DENIED'}"
     if kind == "warning":
         return f"    ! {e['message']}"
+    if kind == "round_start":
+        return f"\n=== round {e['round']}: {e['role']} ==="
+    if kind == "verdict":
+        status = "PASSED" if e["passed"] else "REJECTED"
+        lines = [f"=== verdict for round {e['round']} ({e['checked_by']}): {status} ==="]
+        lines += [f"    - {f}" for f in e["failures"]]
+        return "\n".join(lines)
+    if kind == "pattern_start":
+        return f"◆ {e['pattern']}: up to {e['max_rounds']} rounds, criteria: {', '.join(e['criteria'])}"
+    if kind == "pattern_end":
+        return f"◆ {e['stop_reason']} after {e['rounds']} round(s), ${e['cost_usd']:.4f} in total"
     if kind == "run_end":
         return (
             f"■ done: {e['stop_reason']} after {e['steps']} step(s), {e['tool_calls']} tool call(s), "
