@@ -186,6 +186,10 @@ Tests: [`tests/test_verify.py`](tests/test_verify.py) covers the two-round demo,
 - Async approval (a queue someone reviews) for long-running jobs, instead of a blocking prompt.
 - Server-side compaction for runs long enough to fill the context window.
 
+## Roadmap
+
+Planned RAG extensions (schema retrieval for SQL, execution-accuracy evals, a document search tool, evidence grading, a FastAPI wrapper) are listed in [`docs/ROADMAP.md`](docs/ROADMAP.md). None of them are built yet.
+
 ---
 
 ## Layout
