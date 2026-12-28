@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agentic loop demo</title>
+<meta name="claude:search" content="Landing page for a small open source AI agent loop. It plays recorded agent runs step by step as a stream of cards, with a panel that lights up each stage of the loop and shows steps and cost. The visitor picks a scenario and allows or declines a file write. Soft neumorphic style in light and dark.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Watch a small AI agent hit an error, fix it, get reviewed by a second agent and stop at its budget. No framework, 45 offline tests.">
+<meta property="og:title" content="Watch an agent catch its own mistake">
+<meta property="og:description" content="A small, readable agent loop on Claude, played from real recordings.">
+<meta property="og:image" content="https://adspooner10-crypto.github.io/agentic-loop-demo/assets/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%231F55CC'/%3E%3Cpath d='M23 16a7 7 0 1 1-2.5-5.4M21 6v5h-5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Inter;src:url(assets/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+/* One light, top left. Every shadow on the page comes from these tokens. */
+:root{color-scheme:light dark;
+--bg:light-dark(#EEEAE4,#2A2826);--ink:light-dark(#1B1917,#F4F1EC);--soft:light-dark(#5C554D,#BDB6AD);
+--blue:light-dark(#1F55CC,#8DB0FF);--fill:light-dark(#1F55CC,#2F66E0);--burnt:light-dark(#9A3A0C,#FFA878);
+--hi:light-dark(rgba(255,255,255,.9),rgba(255,255,255,.055));--lo:light-dark(rgba(70,55,35,.17),rgba(0,0,0,.5));
+--up:-6px -6px 14px var(--hi),6px 6px 14px var(--lo);--up-s:-3px -3px 8px var(--hi),4px 4px 9px var(--lo);
+--in:inset -3px -3px 8px var(--hi),inset 4px 4px 9px var(--lo)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p,ol,ul,dl,dd,pre{margin:0;padding:0}ol,ul{list-style:none}
+h1,h2{font-weight:800;letter-spacing:-.035em;line-height:1.05;text-wrap:balance}
+h2{font-size:clamp(30px,4vw,44px)}h3{font-size:17px;letter-spacing:-.01em}
+a{color:var(--blue);text-underline-offset:3px}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px}code{overflow-wrap:anywhere}
+.w{max-width:1200px;margin:auto;padding-inline:24px}
+button,.btn{font:650 15px/1.2 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:0;border-radius:16px;min-height:46px;padding:12px 18px;box-shadow:var(--up-s);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:box-shadow .15s,color .15s,transform .15s}
+button:active,.btn:active,button[aria-pressed=true]{box-shadow:var(--in)}
+button[aria-pressed=true]{color:var(--blue)}
+.go{background:var(--fill);color:#fff}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-block:20px}
+.top b{letter-spacing:-.02em}
+.hero{display:grid;gap:14px;padding-block:18px 26px}
+.hero h1{font-size:clamp(38px,5vw,60px)}
+.hero p{color:var(--soft);font-size:18px;max-width:62ch}
+</style>
+<header class="w top"><b>agentic-loop-demo</b><a class="btn" href="https://github.com/adspooner10-crypto/agentic-loop-demo">View the code</a></header>
+<main>
+<section class="w hero">
+<h1>Watch an agent catch its own mistake</h1>
+<p>A small AI agent answers a question about sales data. It gets a query wrong, reads the error and fixes it. Pick a run and see what it does.</p>
+</section>
+
+<style>
+.pick{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:22px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:26px;align-items:stretch}
+.well{box-shadow:var(--in);border-radius:26px;height:min(640px,76vh);overflow-y:auto;padding:26px;overscroll-behavior:auto;scrollbar-width:thin;scrollbar-color:var(--soft) transparent}
+.well li{margin-bottom:18px;animation:rise .35s cubic-bezier(.2,.7,.2,1)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.ask{margin-left:auto;max-width:560px;width:fit-content;background:var(--fill);color:#fff;border-radius:20px 20px 6px 20px;padding:14px 18px}
+.say{max-width:62ch;font-size:17px}
+.say i{font-style:normal;opacity:0;transition:opacity .2s}.say i.on{opacity:1}
+.final{font-size:19px;font-weight:600;line-height:1.45;letter-spacing:-.01em}
+.card{box-shadow:var(--up);border-radius:20px;padding:18px 20px;background:var(--bg);max-width:640px}
+.card>header{display:flex;justify-content:space-between;gap:12px;font-weight:700;margin-bottom:10px}
+.card>header span{color:var(--soft);font-weight:500;font-size:14px;white-space:nowrap}
+.card pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--soft);line-height:1.6}
+.card>*+p,.card pre+*{margin-top:14px}
+.bad{color:var(--burnt);font-weight:600}
+.files{display:flex;flex-wrap:wrap;gap:10px}.files li{margin:0;box-shadow:var(--in);border-radius:12px;padding:8px 14px;font-size:14px;animation:none}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+td,th{text-align:left;padding:7px 0}th{color:var(--soft);font-weight:500;font-size:14px}td:last-child:not(:first-child),th:last-child:not(:first-child){text-align:right}
+tr+tr td{border-top:1px solid color-mix(in srgb,var(--soft) 22%,transparent)}
+.card h3{margin-bottom:8px}.card p+p,.card table+p,.card p+table{margin-top:10px}
+.acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px}
+.role{font-weight:750;font-size:20px;letter-spacing:-.02em;padding-top:8px}
+.role span{display:block;font-weight:400;font-size:15px;color:var(--soft);letter-spacing:0}
+.verdict li{margin:8px 0 0;animation:none}
+.panel{border-radius:26px;box-shadow:var(--up);padding:24px;display:flex;flex-direction:column;gap:12px}
+.keys{display:grid;gap:12px}
+.keys li{border-radius:15px;box-shadow:var(--up-s);padding:10px 16px;font-weight:650;color:var(--soft);transition:box-shadow .16s,color .16s}
+.keys small{display:block;font-weight:400;font-size:13.5px;line-height:1.35}
+.keys li.on{box-shadow:var(--in);color:var(--blue)}
+.nums{display:grid;grid-template-columns:auto 1fr;gap:2px 16px;margin-top:auto;padding-top:10px;font-variant-numeric:tabular-nums}
+.nums dt{color:var(--soft);font-size:14px;align-self:center}.nums dd{text-align:right;font-weight:700;font-size:18px;white-space:nowrap}
+.ctl{display:flex;gap:12px;flex-wrap:wrap}.ctl button{flex:1;padding-inline:10px;border-radius:14px;min-height:44px;box-shadow:var(--up-s)}
+.ctl button:active{box-shadow:var(--in)}
+.note{color:var(--soft);font-size:14px;margin-top:18px;max-width:90ch}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr);gap:20px}.panel{order:-1;padding:16px;position:sticky;top:8px;z-index:2;background:var(--bg);gap:10px}
+.keys{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.keys small{display:none}.keys li{padding:9px 2px;text-align:center;font-size:12.5px;border-radius:12px}
+.nums{grid-template-columns:auto auto auto auto;justify-content:space-between;padding:0;margin:0}.nums dt:nth-of-type(3),.nums dd:nth-of-type(3){display:none}.nums dd{font-size:15px}.well{padding:18px;height:62vh}.pick button{flex:1 1 100%}}
+</style>
+<section class="w" aria-label="Recorded runs">
+<div class="pick">
+<button data-run="recover" aria-pressed="true">Recovers from an error</button>
+<button data-run="verify" aria-pressed="false">Gets rejected by a reviewer</button>
+<button data-run="budget" aria-pressed="false">Runs out of budget</button>
+</div>
+<div class="stage">
+<ol class="well" id="feed" tabindex="0" aria-label="What the agent did"><li><p class="ask" id="task">Which 3 customers brought in the most revenue in Q3 2026, and what share of total Q3 revenue did they account for? Save a short report.</p></li><noscript><li>Turn on JavaScript to play the runs, or read the walkthrough on GitHub.</li></noscript></ol>
+<aside class="panel" aria-label="Loop status">
+<ol class="keys" id="keys">
+<li>Guard<small>Out of steps or money?</small></li><li>Reason<small>Ask Claude what to do next</small></li><li>Decide<small>Finished, or wants a tool?</small></li><li>Act<small>Run the tool, if it’s allowed</small></li><li>Observe<small>Hand the result back</small></li>
+</ol>
+<dl class="nums"><dt>Step</dt><dd id="step">0</dd><dt>Cost</dt><dd id="cost">$0.0000</dd><dt>Budget</dt><dd id="cap">$1.00</dd></dl>
+<div class="ctl"><button id="play">Pause</button><button id="skip">Skip</button><button id="again">Replay</button></div>
+</aside>
+</div>
+<p class="note">These are recordings of the repo’s offline demo. Claude’s lines and token costs are scripted so anyone can run it without an API key. The queries, the database error, the results and the budget stop come from running the code. Pauses are added so you can read along.</p>
+</section>
+
+<style>
+.trap{margin-top:110px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:32px 64px;align-items:center}
+.trap p{color:var(--soft);margin-top:16px;max-width:52ch}
+.bars{display:grid;gap:22px}.bars p{margin:0;color:var(--ink);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;max-width:none;font-weight:600}
+.bars b{font-size:22px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.bar{height:34px;border-radius:17px;box-shadow:var(--in);padding:6px;margin-top:8px}.bar div{height:100%;border-radius:11px;background:var(--fill)}.bar .x{background:var(--burnt)}
+@media(max-width:800px){.trap{grid-template-columns:minmax(0,1fr);margin-top:72px}}
+</style>
+<section class="w trap">
+<div><h2>The data has a trap in it</h2><p>A note beside the data says refunded orders don’t count. An agent that skips the note overstates Q3 revenue by $39,562.23 and swaps second and third place.</p><p>In the reviewer run, a second agent works out the numbers again, rejects the answer and says why. The first agent starts over and gets it right.</p></div>
+<div class="bars">
+<div><p>Counting refunds <b>$195,038.12</b></p><div class="bar"><div class="x" style="width:100%"></div></div></div>
+<div><p>Completed orders only <b>$155,475.89</b></p><div class="bar"><div style="width:79.7%"></div></div></div>
+</div>
+</section>
+
+<style>
+.look{margin-top:110px}.look h2{margin-bottom:32px}
+.qs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px}
+.qs li{border-radius:22px;box-shadow:var(--up);padding:24px}.qs p{color:var(--soft);margin:8px 0 14px}
+@media(max-width:800px){.look{margin-top:72px}.qs{grid-template-columns:minmax(0,1fr)}.qs li{padding:20px}}
+</style>
+<section class="w look">
+<h2>What happens when things go wrong</h2>
+<ul class="qs" id="qs"></ul>
+</section>
+
+<style>
+.run{margin-block:110px 90px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:28px 64px;align-items:center}
+.run p{color:var(--soft);margin:14px 0 24px;max-width:46ch}
+.cmd{border-radius:22px;box-shadow:var(--in);padding:24px}.cmd pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;margin-bottom:18px}
+footer{color:var(--soft);padding-block:26px 40px;font-size:14px}
+@media(max-width:800px){.run{grid-template-columns:minmax(0,1fr);margin-block:72px 60px}}
+</style>
+<section class="w run">
+<div><h2>Run it yourself</h2><p>You need Python 3.10 or later. The offline demo needs no API key and costs nothing.</p><a class="btn go" href="https://github.com/adspooner10-crypto/agentic-loop-demo/blob/main/agent/loop.py">Read the loop</a></div>
+<div class="cmd"><pre id="cmd">git clone https://github.com/adspooner10-crypto/agentic-loop-demo
+cd agentic-loop-demo
+pip install -r requirements.txt
+python -m agent --offline</pre><button id="copy">Copy commands</button></div>
+</section>
+</main>
+<footer class="w">Built by Aaron Spooner. MIT license.</footer>
+
+<script type="application/json" id="runs">
+{
+ "recover": [
+  {
+   "k": "say",
+   "step": 1,
+   "text": "I'll start by looking at what data is in the workspace.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "list_files",
+   "input": {
+    "path": "."
+   },
+   "err": false,
+   "out": "README.txt  (476 bytes)\ncustomers.csv  (403 bytes)\norders.csv  (3759 bytes)\nreports  (dir)"
+  },
+  {
+   "k": "say",
+   "step": 2,
+   "text": "There's a README. Reading it for definitions before I query.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "read_file",
+   "input": {
+    "path": "README.txt"
+   },
+   "err": false,
+   "out": "Sales data export (fictional company, for the agent demo)\n\ncustomers.csv  customer_id, name, segment (smb | mid-market | enterprise), region\norders.csv     order_id, customer_id, order_date (YYYY-MM-DD), amount_usd, status\n\nNotes from the finance team:\n- Only orders with status = 'completed' count as revenue. 'refunded' orders were paid back in full.\n- Q3 2026 means order_date from 2026-07-01 through 2026-09-30, inclusive.\n- Reports go in the reports/ folder as Markdown.\n"
+  },
+  {
+   "k": "say",
+   "step": 3,
+   "text": "Only completed orders count, and Q3 is Jul 1 to Sep 30. Querying revenue by customer.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "run_sql",
+   "input": {
+    "query": "SELECT customer_id, SUM(total) FROM orders GROUP BY customer_id"
+   },
+   "err": true,
+   "out": "Error: SQL error: no such column: total. Tables and columns: customers(customer_id, name, segment, region); orders(order_id, customer_id, order_date, amount_usd, status)"
+  },
+  {
+   "k": "say",
+   "step": 4,
+   "text": "The column is amount_usd, not total. Running the top-3 query and the Q3 total in parallel.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "run_sql",
+   "input": {
+    "query": "SELECT c.name, ROUND(SUM(CAST(o.amount_usd AS REAL)), 2) AS revenue FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'completed' AND o.order_date BETWEEN '2026-07-01' AND '2026-09-30' GROUP BY c.name ORDER BY revenue DESC LIMIT 3"
+   },
+   "err": false,
+   "out": "{\"columns\": [\"name\", \"revenue\"], \"rows\": [[\"Apex Robotics\", 43297.95], [\"Northwind Traders\", 31966.17], [\"Summit Health\", 29782.59]]}"
+  },
+  {
+   "k": "tool",
+   "name": "run_sql",
+   "input": {
+    "query": "SELECT ROUND(SUM(CAST(amount_usd AS REAL)), 2) AS total_revenue, COUNT(*) AS orders FROM orders WHERE status = 'completed' AND order_date BETWEEN '2026-07-01' AND '2026-09-30'"
+   },
+   "err": false,
+   "out": "{\"columns\": [\"total_revenue\", \"orders\"], \"rows\": [[155475.89, 43]]}"
+  },
+  {
+   "k": "say",
+   "step": 5,
+   "text": "Top 3 come to $105,046.71 of $155,475.89, which is 67.6%. Writing the report.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "write_file",
+   "input": {
+    "path": "reports/q3_top_customers.md",
+    "content": "# Q3 2026: top customers by revenue\n\nRevenue counts completed orders only (refunds excluded), July 1 to September 30, 2026.\n\n| Rank | Customer | Revenue (USD) | Share of Q3 |\n|---|---|---:|---:|\n| 1 | Apex Robotics | 43,297.95 | 27.8% |\n| 2 | Northwind Traders | 31,966.17 | 20.6% |\n| 3 | Summit Health | 29,782.59 | 19.2% |\n| | **Top 3 total** | **105,046.71** | **67.6%** |\n\nTotal Q3 revenue: $155,475.89 across 43 completed orders.\n\nMethod: two read-only SQL queries over orders.csv joined to customers.csv.\n"
+   },
+   "err": false,
+   "out": "wrote 511 bytes to reports/q3_top_customers.md"
+  },
+  {
+   "k": "say",
+   "step": 6,
+   "text": "Saving the data quirk so the next run doesn't trip on it.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "save_note",
+   "input": {
+    "note": "orders.amount_usd is TEXT; CAST it. Revenue = status 'completed' only (refunds excluded)."
+   },
+   "err": false,
+   "out": "saved. 1 note(s) on file for future runs."
+  },
+  {
+   "k": "say",
+   "step": 7,
+   "text": "The top 3 Q3 2026 customers were Apex Robotics ($43,297.95), Northwind Traders ($31,966.17) and Summit Health ($29,782.59). Together they brought in $105,046.71, which is 67.6% of the $155,475.89 in completed Q3 revenue. Refunded orders are excluded. The report is in reports/q3_top_customers.md.",
+   "stop": "end_turn",
+   "cost": 0.0104
+  },
+  {
+   "k": "end",
+   "stop": "completed",
+   "steps": 7,
+   "cost": 0.0572
+  }
+ ],
+ "verify": [
+  {
+   "k": "round",
+   "round": 1,
+   "role": "generator"
+  },
+  {
+   "k": "say",
+   "step": 1,
+   "text": "Looking at the data.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "list_files",
+   "input": {
+    "path": "."
+   },
+   "err": false,
+   "out": "README.txt  (476 bytes)\ncustomers.csv  (403 bytes)\norders.csv  (3759 bytes)\nreports  (dir)"
+  },
+  {
+   "k": "say",
+   "step": 2,
+   "text": "Querying Q3 revenue by customer and the Q3 total.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "run_sql",
+   "input": {
+    "query": "SELECT c.name, ROUND(SUM(CAST(o.amount_usd AS REAL)), 2) AS revenue FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.order_date BETWEEN '2026-07-01' AND '2026-09-30' GROUP BY c.name ORDER BY revenue DESC LIMIT 3"
+   },
+   "err": false,
+   "out": "{\"columns\": [\"name\", \"revenue\"], \"rows\": [[\"Apex Robotics\", 43297.95], [\"Summit Health\", 36884.4], [\"Northwind Traders\", 36400.26]]}"
+  },
+  {
+   "k": "tool",
+   "name": "run_sql",
+   "input": {
+    "query": "SELECT ROUND(SUM(CAST(amount_usd AS REAL)), 2) AS total_revenue, COUNT(*) AS orders FROM orders WHERE order_date BETWEEN '2026-07-01' AND '2026-09-30'"
+   },
+   "err": false,
+   "out": "{\"columns\": [\"total_revenue\", \"orders\"], \"rows\": [[195038.12, 51]]}"
+  },
+  {
+   "k": "say",
+   "step": 3,
+   "text": "Writing the report.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "write_file",
+   "input": {
+    "path": "reports/q3_top_customers.md",
+    "content": "# Q3 2026: top customers by revenue\n\n| Rank | Customer | Revenue (USD) |\n|---|---|---:|\n| 1 | Apex Robotics | 43,297.95 |\n| 2 | Summit Health | 36,884.40 |\n| 3 | Northwind Traders | 36,400.26 |\n\nThe top 3 brought in $116,582.61 of $195,038.12 (59.8%).\n"
+   },
+   "err": false,
+   "out": "wrote 252 bytes to reports/q3_top_customers.md"
+  },
+  {
+   "k": "say",
+   "step": 4,
+   "text": "The top 3 Q3 customers were Apex Robotics, Summit Health and Northwind Traders, with $116,582.61 of $195,038.12 in Q3 revenue (59.8%). The report is in reports/q3_top_customers.md.",
+   "stop": "end_turn",
+   "cost": 0.0104
+  },
+  {
+   "k": "end",
+   "stop": "completed",
+   "steps": 4,
+   "cost": 0.0338
+  },
+  {
+   "k": "round",
+   "round": 1,
+   "role": "verifier"
+  },
+  {
+   "k": "say",
+   "step": 1,
+   "text": "Reading the rules the work must follow.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "read_file",
+   "input": {
+    "path": "README.txt"
+   },
+   "err": false,
+   "out": "Sales data export (fictional company, for the agent demo)\n\ncustomers.csv  customer_id, name, segment (smb | mid-market | enterprise), region\norders.csv     order_id, customer_id, order_date (YYYY-MM-DD), amount_usd, status\n\nNotes from the finance team:\n- Only orders with status = 'completed' count as revenue. 'refunded' orders were paid back in full.\n- Q3 2026 means order_date from 2026-07-01 through 2026-09-30, inclusive.\n- Reports go in the reports/ folder as Markdown.\n"
+  },
+  {
+   "k": "say",
+   "step": 2,
+   "text": "The README says only completed orders count. Recomputing with that rule.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "run_sql",
+   "input": {
+    "query": "SELECT c.name, ROUND(SUM(CAST(o.amount_usd AS REAL)), 2) AS revenue FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'completed' AND o.order_date BETWEEN '2026-07-01' AND '2026-09-30' GROUP BY c.name ORDER BY revenue DESC LIMIT 3"
+   },
+   "err": false,
+   "out": "{\"columns\": [\"name\", \"revenue\"], \"rows\": [[\"Apex Robotics\", 43297.95], [\"Northwind Traders\", 31966.17], [\"Summit Health\", 29782.59]]}"
+  },
+  {
+   "k": "tool",
+   "name": "run_sql",
+   "input": {
+    "query": "SELECT ROUND(SUM(CAST(amount_usd AS REAL)), 2) AS total_revenue, COUNT(*) AS orders FROM orders WHERE status = 'completed' AND order_date BETWEEN '2026-07-01' AND '2026-09-30'"
+   },
+   "err": false,
+   "out": "{\"columns\": [\"total_revenue\", \"orders\"], \"rows\": [[155475.89, 43]]}"
+  },
+  {
+   "k": "say",
+   "step": 3,
+   "text": "The numbers don't match. Recording the failures.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "submit_verdict",
+   "input": {
+    "passed": false,
+    "failures": [
+     "refunds_excluded: the numbers include refunded orders. Only status = 'completed' counts as revenue.",
+     "numbers_match: completed Q3 revenue is $155,475.89, not $195,038.12, and the top 3 are Apex Robotics, Northwind Traders and Summit Health, in that order."
+    ]
+   },
+   "err": false,
+   "out": "Verdict recorded. Your review is complete; reply with one line and stop."
+  },
+  {
+   "k": "say",
+   "step": 4,
+   "text": "Rejected: refunded orders were counted.",
+   "stop": "end_turn",
+   "cost": 0.0104
+  },
+  {
+   "k": "end",
+   "stop": "completed",
+   "steps": 4,
+   "cost": 0.0338
+  },
+  {
+   "k": "verdict",
+   "round": 1,
+   "passed": false,
+   "failures": [
+    "refunds_excluded: the numbers include refunded orders. Only status = 'completed' counts as revenue.",
+    "numbers_match: completed Q3 revenue is $155,475.89, not $195,038.12, and the top 3 are Apex Robotics, Northwind Traders and Summit Health, in that order."
+   ]
+  },
+  {
+   "k": "round",
+   "round": 2,
+   "role": "generator"
+  },
+  {
+   "k": "say",
+   "step": 1,
+   "text": "The reviewer says refunds must be excluded. Checking the README.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "read_file",
+   "input": {
+    "path": "README.txt"
+   },
+   "err": false,
+   "out": "Sales data export (fictional company, for the agent demo)\n\ncustomers.csv  customer_id, name, segment (smb | mid-market | enterprise), region\norders.csv     order_id, customer_id, order_date (YYYY-MM-DD), amount_usd, status\n\nNotes from the finance team:\n- Only orders with status = 'completed' count as revenue. 'refunded' orders were paid back in full.\n- Q3 2026 means order_date from 2026-07-01 through 2026-09-30, inclusive.\n- Reports go in the reports/ folder as Markdown.\n"
+  },
+  {
+   "k": "say",
+   "step": 2,
+   "text": "Only completed orders count. Rerunning both queries with that filter.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "run_sql",
+   "input": {
+    "query": "SELECT c.name, ROUND(SUM(CAST(o.amount_usd AS REAL)), 2) AS revenue FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'completed' AND o.order_date BETWEEN '2026-07-01' AND '2026-09-30' GROUP BY c.name ORDER BY revenue DESC LIMIT 3"
+   },
+   "err": false,
+   "out": "{\"columns\": [\"name\", \"revenue\"], \"rows\": [[\"Apex Robotics\", 43297.95], [\"Northwind Traders\", 31966.17], [\"Summit Health\", 29782.59]]}"
+  },
+  {
+   "k": "tool",
+   "name": "run_sql",
+   "input": {
+    "query": "SELECT ROUND(SUM(CAST(amount_usd AS REAL)), 2) AS total_revenue, COUNT(*) AS orders FROM orders WHERE status = 'completed' AND order_date BETWEEN '2026-07-01' AND '2026-09-30'"
+   },
+   "err": false,
+   "out": "{\"columns\": [\"total_revenue\", \"orders\"], \"rows\": [[155475.89, 43]]}"
+  },
+  {
+   "k": "say",
+   "step": 3,
+   "text": "Rewriting the report.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "write_file",
+   "input": {
+    "path": "reports/q3_top_customers.md",
+    "content": "# Q3 2026: top customers by revenue\n\nRevenue counts completed orders only (refunds excluded), July 1 to September 30, 2026.\n\n| Rank | Customer | Revenue (USD) | Share of Q3 |\n|---|---|---:|---:|\n| 1 | Apex Robotics | 43,297.95 | 27.8% |\n| 2 | Northwind Traders | 31,966.17 | 20.6% |\n| 3 | Summit Health | 29,782.59 | 19.2% |\n| | **Top 3 total** | **105,046.71** | **67.6%** |\n\nTotal Q3 revenue: $155,475.89 across 43 completed orders.\n\nMethod: two read-only SQL queries over orders.csv joined to customers.csv.\n"
+   },
+   "err": false,
+   "out": "wrote 511 bytes to reports/q3_top_customers.md"
+  },
+  {
+   "k": "say",
+   "step": 4,
+   "text": "The top 3 Q3 2026 customers were Apex Robotics ($43,297.95), Northwind Traders ($31,966.17) and Summit Health ($29,782.59). Together they brought in $105,046.71, which is 67.6% of the $155,475.89 in completed Q3 revenue. Refunded orders are excluded. The report is in reports/q3_top_customers.md.",
+   "stop": "end_turn",
+   "cost": 0.0104
+  },
+  {
+   "k": "end",
+   "stop": "completed",
+   "steps": 4,
+   "cost": 0.0338
+  },
+  {
+   "k": "round",
+   "round": 2,
+   "role": "verifier"
+  },
+  {
+   "k": "say",
+   "step": 1,
+   "text": "Recomputing the new numbers.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "run_sql",
+   "input": {
+    "query": "SELECT c.name, ROUND(SUM(CAST(o.amount_usd AS REAL)), 2) AS revenue FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'completed' AND o.order_date BETWEEN '2026-07-01' AND '2026-09-30' GROUP BY c.name ORDER BY revenue DESC LIMIT 3"
+   },
+   "err": false,
+   "out": "{\"columns\": [\"name\", \"revenue\"], \"rows\": [[\"Apex Robotics\", 43297.95], [\"Northwind Traders\", 31966.17], [\"Summit Health\", 29782.59]]}"
+  },
+  {
+   "k": "tool",
+   "name": "run_sql",
+   "input": {
+    "query": "SELECT ROUND(SUM(CAST(amount_usd AS REAL)), 2) AS total_revenue, COUNT(*) AS orders FROM orders WHERE status = 'completed' AND order_date BETWEEN '2026-07-01' AND '2026-09-30'"
+   },
+   "err": false,
+   "out": "{\"columns\": [\"total_revenue\", \"orders\"], \"rows\": [[155475.89, 43]]}"
+  },
+  {
+   "k": "say",
+   "step": 2,
+   "text": "Every number matches and refunds are excluded.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "submit_verdict",
+   "input": {
+    "passed": true,
+    "failures": []
+   },
+   "err": false,
+   "out": "Verdict recorded. Your review is complete; reply with one line and stop."
+  },
+  {
+   "k": "say",
+   "step": 3,
+   "text": "Passed.",
+   "stop": "end_turn",
+   "cost": 0.0104
+  },
+  {
+   "k": "end",
+   "stop": "completed",
+   "steps": 3,
+   "cost": 0.026
+  },
+  {
+   "k": "verdict",
+   "round": 2,
+   "passed": true,
+   "failures": []
+  },
+  {
+   "k": "done",
+   "stop": "passed",
+   "rounds": 2,
+   "cost": 0.1274
+  }
+ ],
+ "budget": [
+  {
+   "k": "say",
+   "step": 1,
+   "text": "I'll start by looking at what data is in the workspace.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "list_files",
+   "input": {
+    "path": "."
+   },
+   "err": false,
+   "out": "README.txt  (476 bytes)\ncustomers.csv  (403 bytes)\norders.csv  (3759 bytes)\nreports  (dir)"
+  },
+  {
+   "k": "say",
+   "step": 2,
+   "text": "There's a README. Reading it for definitions before I query.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "read_file",
+   "input": {
+    "path": "README.txt"
+   },
+   "err": false,
+   "out": "Sales data export (fictional company, for the agent demo)\n\ncustomers.csv  customer_id, name, segment (smb | mid-market | enterprise), region\norders.csv     order_id, customer_id, order_date (YYYY-MM-DD), amount_usd, status\n\nNotes from the finance team:\n- Only orders with status = 'completed' count as revenue. 'refunded' orders were paid back in full.\n- Q3 2026 means order_date from 2026-07-01 through 2026-09-30, inclusive.\n- Reports go in the reports/ folder as Markdown.\n"
+  },
+  {
+   "k": "say",
+   "step": 3,
+   "text": "Only completed orders count, and Q3 is Jul 1 to Sep 30. Querying revenue by customer.",
+   "stop": "tool_use",
+   "cost": 0.0078
+  },
+  {
+   "k": "tool",
+   "name": "run_sql",
+   "input": {
+    "query": "SELECT customer_id, SUM(total) FROM orders GROUP BY customer_id"
+   },
+   "err": true,
+   "out": "Error: SQL error: no such column: total. Tables and columns: customers(customer_id, name, segment, region); orders(order_id, customer_id, order_date, amount_usd, status)"
+  },
+  {
+   "k": "end",
+   "stop": "budget_exceeded",
+   "steps": 3,
+   "cost": 0.0234
+  }
+ ]
+}
+</script>
+<script>
+{
+const $ = id => document.getElementById(id)
+const RUNS = JSON.parse($('runs').textContent)
+const REPO = 'https://github.com/adspooner10-crypto/agentic-loop-demo/blob/main/'
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+const feed = $('feed'), first = feed.firstElementChild.outerHTML, keys = [...$('keys').children]
+
+// Everything from a recording goes in as text, never as markup.
+const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n }
+const usd = n => '$' + n.toFixed(4)
+
+let token = 0, paused = false, fast = false, follow = true, current = 'recover'
+
+// Waits that honour pause and skip, and end when another run starts.
+const wait = async (ms, id) => {
+  let left = ms
+  while (left > 0 || paused) {
+    if (id !== token) throw 'stopped'
+    if (fast && !paused) return
+    await new Promise(r => setTimeout(r, Math.min(40, Math.max(left, 16))))
+    if (!paused) left -= 40
+  }
+  if (id !== token) throw 'stopped'
+}
+const light = i => keys.forEach((k, n) => { k.classList.toggle('on', n === i); n === i ? k.setAttribute('aria-current', 'step') : k.removeAttribute('aria-current') })
+const down = () => { if (follow) feed.scrollTop = feed.scrollHeight }
+const add = (...kids) => { const li = el('li', '', ...kids); feed.append(li); down(); return li }
+feed.addEventListener('scroll', () => { follow = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60 })
+
+const speak = async (text, cls, id) => {
+  const p = el('p', cls)
+  const words = text.split(' ').map(w => { const i = el('i', '', w + ' '); p.append(i); return i })
+  add(p)
+  for (const w of words) { w.classList.add('on'); await wait(42, id) }
+}
+const table = (cols, rows) => {
+  const t = el('table'), h = el('tr'); cols.forEach(c => h.append(el('th', '', c))); t.append(h)
+  rows.forEach(r => { const tr = el('tr'); r.forEach(v => tr.append(el('td', '', String(v)))); t.append(tr) })
+  return t
+}
+const money = (col, v) => typeof v === 'number' && /revenue/.test(col) ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2 }) : v
+const nice = c => c.replace(/_/g, ' ').replace(/^./, m => m.toUpperCase())
+const sql = q => q.replace(/ (FROM|JOIN|WHERE|GROUP BY|ORDER BY) /g, '\n$1 ')
+const report = md => {
+  const box = el('div'); let rows = []
+  const flush = () => { if (rows.length) { const [h, ...b] = rows; box.append(table(h, b)); rows = [] } }
+  md.trim().split('\n').forEach(l => {
+    if (/^\|[-:|]+\|$/.test(l)) return
+    if (l[0] === '|') return rows.push(l.slice(1, -1).split('|').map(c => c.trim().replace(/\*\*/g, '')))
+    flush()
+    if (l.startsWith('# ')) box.append(el('h3', '', l.slice(2))); else if (l) box.append(el('p', '', l))
+  })
+  flush(); return box
+}
+const TITLES = { list_files: 'Looks through the folder', read_file: 'Reads a note', run_sql: 'Queries the data', write_file: 'Writes the report', save_note: 'Remembers for next time', submit_verdict: 'Records a verdict' }
+const card = (e, body) => { const h = el('header', '', TITLES[e.name] || e.name); h.append(el('span', '', e.name)); return el('div', 'card', h, ...body) }
+const RESULT = {
+  list_files: e => { const ul = el('ul', 'files'); e.out.split('\n').forEach(l => ul.append(el('li', '', l.split('  ')[0]))); return ul },
+  read_file: e => el('pre', '', e.out.slice(e.out.indexOf('Notes from')).trim()),
+  run_sql: e => { const d = JSON.parse(e.out); return table(d.columns.map(nice), d.rows.map(r => r.map((v, i) => money(d.columns[i], v)))) },
+  write_file: e => el('p', '', 'Saved to ', el('code', '', e.input.path)),
+  save_note: () => el('p', '', 'Saved for future runs.')
+}
+
+// The visitor stands in for the person who approves each write.
+const approve = (box, id) => new Promise((ok, no) => {
+  const yes = el('button', 'go', 'Allow'), nope = el('button', '', 'Decline'), row = el('div', 'acts', yes, nope)
+  box.append(el('p', '', 'The agent wants to save this file. Nothing is written until a person says yes.'), row); down()
+  const t = setInterval(() => { if (id !== token) { clearInterval(t); no('stopped') } }, 200)
+  const done = v => { clearInterval(t); fast = still; row.remove(); feed.focus({ preventScroll: true }); ok(v) }
+  yes.onclick = () => done(true); nope.onclick = () => done(false)
+})
+
+const play = async name => {
+  const id = ++token; current = name; paused = false; fast = still; follow = true
+  $('play').textContent = 'Pause'; $('play').disabled = false; $('skip').disabled = false
+  feed.innerHTML = first; feed.scrollTop = 0; light(-1)
+  $('step').textContent = 0; $('cost').textContent = usd(0); $('cap').textContent = name === 'budget' ? '$0.02' : '$1.00'
+  document.querySelectorAll('[data-run]').forEach(b => b.setAttribute('aria-pressed', b.dataset.run === name))
+  let cost = 0, role = ''
+  try {
+    await wait(700, id)
+    for (const e of RUNS[name]) {
+      if (e.k === 'round') {
+        role = e.role
+        add(el('p', 'role', role === 'generator' ? 'Agent, round ' + e.round : 'Reviewer, round ' + e.round,
+          el('span', '', role === 'verifier' ? 'A second agent that can read and query, but can’t change the work.' : e.round > 1 ? 'Starts fresh, with the reviewer’s reasons in hand.' : 'Works alone on the task.')))
+        await wait(900, id)
+      } else if (e.k === 'say') {
+        light(0); $('step').textContent = e.step; await wait(380, id)
+        light(1); await wait(500, id)
+        cost += e.cost; $('cost').textContent = usd(cost)
+        const last = e.stop === 'end_turn'
+        if (!(last && role === 'verifier')) await speak(e.text, last ? 'say final' : 'say', id)
+        light(2); await wait(500, id)
+      } else if (e.k === 'tool') {
+        light(3)
+        if (e.name === 'submit_verdict') { await wait(500, id); light(4); continue }
+        const body = []
+        if (e.name === 'run_sql') body.push(el('pre', '', sql(e.input.query)))
+        if (e.name === 'write_file') body.push(report(e.input.content))
+        if (e.name === 'save_note') body.push(el('p', '', e.input.note))
+        const box = card(e, body); add(box); await wait(700, id)
+        if (e.name === 'write_file' && name === 'recover' && !await approve(box, id)) {
+          light(4)
+          box.append(el('p', 'bad', 'Declined. Nothing was saved.'))
+          add(el('p', 'say', 'The loop sends that back to Claude as a result, with an instruction not to try again and to finish without the file. This recording’s script ends here. In a live run, Claude would now answer you directly.'))
+          return stop()
+        }
+        box.append(e.err ? el('p', 'bad', e.out) : RESULT[e.name](e)); down()
+        light(4); await wait(e.err ? 1700 : 1100, id)
+      } else if (e.k === 'verdict') {
+        const ul = el('ul', 'verdict'); e.failures.forEach(f => ul.append(el('li', '', f.replace(/^\w+: ./, m => m.slice(-1).toUpperCase()))))
+        const box = el('div', 'card', el('h3', e.passed ? '' : 'bad', e.passed ? 'Passed' : 'Rejected'))
+        box.append(e.passed ? el('p', '', 'The reviewer’s own numbers match.') : ul)
+        add(box); await wait(2200, id)
+      } else if (e.k === 'end' && e.stop === 'budget_exceeded') {
+        light(0)
+        add(el('div', 'card', el('h3', 'bad', 'Stopped by the guard'), el('p', '', `Three steps cost ${usd(e.cost)}, which is past the $0.02 limit. The guard checks before every call to Claude, so a fourth call was never made.`)))
+      }
+    }
+    stop()
+  } catch (x) { if (x !== 'stopped') throw x }
+}
+const stop = () => { down(); $('play').disabled = true; $('skip').disabled = true; $('play').textContent = 'Finished' }
+
+document.querySelectorAll('[data-run]').forEach(b => b.onclick = () => play(b.dataset.run))
+$('play').onclick = () => { paused = !paused; $('play').textContent = paused ? 'Play' : 'Pause' }
+$('skip').onclick = () => { fast = true; paused = false; $('play').textContent = 'Pause' }
+$('again').onclick = () => play(current)
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('cmd').textContent); $('copy').textContent = 'Copied' }
+  catch { getSelection().selectAllChildren($('cmd')); $('copy').textContent = 'Selected, now press copy' }
+  setTimeout(() => $('copy').textContent = 'Copy commands', 2000)
+}
+
+$('qs').innerHTML = [
+  ['A tool fails', 'The error goes back to Claude with a hint on how to fix the call. The run carries on.', 'agent/executor.py'],
+  ['It repeats itself', 'The third identical call gets a warning instead of a result. After two warnings, the run ends.', 'agent/loop.py'],
+  ['It gets expensive', 'Every run has a step limit and a dollar limit, both checked before each call to Claude.', 'agent/context.py'],
+  ['A person says no', 'Writes wait for approval. With nobody there to ask, the answer is no.', 'agent/guardrails.py'],
+  ['It reaches too far', 'Files stay inside one folder, writes go only to reports, and queries can only read.', 'agent/guardrails.py'],
+  ['You need to know why', 'Each step, tool call, token and dollar is written to a log that you can replay.', 'agent/trace.py']
+].map(([q, a, f]) => `<li><h3>${q}</h3><p>${a}</p><a href="${REPO + f}">${f}</a></li>`).join('')
+
+play('recover')
+}
+</script>
+</body>
+</html>
