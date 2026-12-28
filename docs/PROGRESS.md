@@ -14,6 +14,12 @@ Owner: implementer. Newest entry first.
 
 ## Log
 
+### 2026-12-27, Claude: match the README header and share picture to the page
+- Changed: docs/build.py draws the header in the landing page's layout; docs/assets/social.png is now a screenshot of the page; README image description
+- Tests: 45 pass; no agent code changed
+- Next: upload docs/assets/social.png again under Settings, Social preview
+- Watch out: social.png is a still, so retake it if the page's look changes
+
 ### 2026-12-27, Claude: landing page and shorter README
 - Changed: added docs/index.html (landing page), docs/build.py (refreshes it from real offline runs), docs/assets/, docs/HOW_IT_WORKS.md (the long README sections, moved); rewrote README.md
 - Tests: 45 pass; no agent code changed

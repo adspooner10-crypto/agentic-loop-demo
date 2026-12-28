@@ -1,7 +1,7 @@
 <a href="https://adspooner10-crypto.github.io/agentic-loop-demo/">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/header-dark.svg">
-    <img src="docs/assets/header-light.svg" width="100%" alt="An agent that catches its own mistake. Claude queries revenue by customer, the database returns an error, Claude fixes the column name, and the answer comes back: the top 3 made 67.6% of $155,475.89.">
+    <img src="docs/assets/header-light.svg" width="100%" alt="Watch an agent catch its own mistake. Claude queries revenue by customer, the database returns an error, Claude fixes the column name, and the answer comes back: the top 3 made 67.6% of $155,475.89.">
   </picture>
 </a>
 
