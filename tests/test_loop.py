@@ -13,7 +13,7 @@ def test_demo_run_completes_and_writes_report(run, workspace):
     assert "67.6%" in result.final_text
     report = (workspace / "reports" / "q3_top_customers.md").read_text()
     assert "Apex Robotics" in report
-    assert [name for name, _ in approver.requests] == ["write_file"]  # one human approval
+    assert [name for name, _ in approver.requests] == ["write_file", "save_note"]  # a person approves each
 
 
 def test_results_go_back_in_one_message_matched_by_id(run):

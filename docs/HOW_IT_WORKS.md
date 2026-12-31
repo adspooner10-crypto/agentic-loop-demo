@@ -8,11 +8,11 @@ The long version, for when you have the code open. The short one is the [README]
 
 Open [`agent/loop.py`](../agent/loop.py). It has five marked sections.
 
-**1. GUARD** ([loop.py#L98](../agent/loop.py#L98)). Before every model call: have we used `max_steps`? Have we spent the budget? Either one ends the run with a clear `stop_reason` and a partial answer. A runaway agent costs money quietly, so the cap is checked first, every time.
+**1. GUARD** ([loop.py#L99](../agent/loop.py#L99)). Before every model call: have we used `max_steps`? Have we spent the budget? Either one ends the run with a clear `stop_reason` and a partial answer. A runaway agent costs money quietly, so the cap is checked first, every time.
 
-**2. REASON** ([loop.py#L105](../agent/loop.py#L105)). Send the system prompt, the full message history and the tool schemas to Claude. The call is wrapped so any API failure (auth, rate limit after retries, connection) becomes a `ModelError` and the run stops cleanly with the trace intact. Token usage and dollar cost are recorded for every call.
+**2. REASON** ([loop.py#L106](../agent/loop.py#L106)). Send the system prompt, the full message history and the tool schemas to Claude. The call is wrapped so any API failure (auth, rate limit after retries, connection) becomes a `ModelError` and the run stops cleanly with the trace intact. Token usage and dollar cost are recorded for every call.
 
-**3. DECIDE** ([loop.py#L126](../agent/loop.py#L126)). `stop_reason` drives everything:
+**3. DECIDE** ([loop.py#L127](../agent/loop.py#L127)). `stop_reason` drives everything:
 
 | stop_reason | What the loop does |
 |---|---|
@@ -24,9 +24,9 @@ Open [`agent/loop.py`](../agent/loop.py). It has five marked sections.
 | `refusal` | Stop. (Server-side fallback already tried another model inside the same call.) |
 | anything else | Stop and report it. |
 
-**4. ACT** ([loop.py#L153](../agent/loop.py#L153)). Each tool call goes through [`executor.py`](../agent/executor.py), which applies every safety layer in order: does the tool exist, does this run have its permission tier, is the input valid, does a person approve it, does it finish within the timeout, is the output small enough. **Every failure comes back as an `is_error` tool result with a fix-it hint, never as an exception.** Before executing, the loop also checks for repeats: the same tool with the same input more than twice gets a "you're repeating yourself" error instead, and two of those end the run as `stuck`.
+**4. ACT** ([loop.py#L154](../agent/loop.py#L154)). Each tool call goes through [`executor.py`](../agent/executor.py), which applies every safety layer in order: does the tool exist, does this run have its permission tier, is the input valid, does a person approve it, does it finish within the timeout, is the output small enough. **Every failure comes back as an `is_error` tool result with a fix-it hint, never as an exception.** Before executing, the loop also checks for repeats: the same tool with the same input more than twice gets a "you're repeating yourself" error instead, and two of those end the run as `stuck`.
 
-**5. OBSERVE** ([loop.py#L170](../agent/loop.py#L170)). All results from one turn go back in **one** user message, each matched to its `tool_use_id`. Then back to step 1.
+**5. OBSERVE** ([loop.py#L171](../agent/loop.py#L171)). All results from one turn go back in **one** user message, each matched to its `tool_use_id`. Then back to step 1.
 
 Two rules hold throughout:
 - **History is append-only.** The assistant turn is appended exactly as returned, thinking blocks included, and earlier turns are never edited. Claude Opus 5.6 ties thinking blocks to the conversation that produced them, and the prompt cache depends on a stable prefix. A test checks that every request starts with the previous one.
@@ -76,9 +76,9 @@ Tests: [`tests/test_verify.py`](../tests/test_verify.py) covers the two-round de
 | 2 | Loop engineering | Reason, act, observe in [loop.py](../agent/loop.py); stop on `end_turn`; `max_steps`; repeat-call detection | `test_max_steps_guard`, `test_detects_and_stops_a_repeating_loop` |
 | 3 | Context engineering | Big tool outputs truncated on the way in, with a pointer to page through; append-only history; retrieval on demand (`read_file` offset, SQL row limit) | `test_big_tool_output_is_truncated`, `test_history_is_append_only` |
 | 4 | Tool design | Five tools with clear names and descriptions, strict schemas validated again on our side, errors that say how to fix the call ([workspace_tools.py](../agent/workspace_tools.py)) | `test_validation_messages_name_the_fix`, `test_tool_error_is_fed_back_and_agent_recovers` |
-| 5 | Memory architecture | Short-term: the message list. Long-term: a capped notes file written only through `save_note`, loaded into the next run's system prompt ([memory.py](../agent/memory.py)) | `test_memory_persists_into_the_next_run` |
+| 5 | Memory architecture | Short-term: the message list. Long-term: a capped notes file written only through `save_note`, which a person approves because notes are loaded into the next run's system prompt ([memory.py](../agent/memory.py)) | `test_memory_persists_into_the_next_run`, `test_human_can_decline_a_note` |
 | 6 | Orchestration | Single agent by default; the generator and verifier pattern adds a read-only reviewer agent with a retry limit ([verify.py](../agent/verify.py)) | `test_verifier_catches_the_mistake_and_round_two_passes`, `test_verifier_is_read_only` |
-| 7 | Guardrails and permissions | Read / write / memory tiers; tools outside the run's tiers are hidden and also refused; path sandbox (no `..`, absolute paths or symlink escapes); writes only under `reports/`; SQL limited to one SELECT on a `query_only` connection ([guardrails.py](../agent/guardrails.py)) | `test_read_only_run_hides_and_blocks_write_tools`, `test_paths_cannot_escape_the_workspace`, `test_sql_is_read_only` |
+| 7 | Guardrails and permissions | Read / write / memory tiers; tools outside the run's tiers are hidden and also refused; path sandbox (no `..`, absolute paths or symlink escapes); writes only under `reports/`; SQL limited to one SELECT on a `query_only` connection; the system prompt treats file contents as data, never instructions, against prompt injection ([guardrails.py](../agent/guardrails.py)) | `test_read_only_run_hides_and_blocks_write_tools`, `test_paths_cannot_escape_the_workspace`, `test_sql_is_read_only`, `test_system_prompt_says_tool_output_is_data` |
 | 8 | Evals | Outcome checks plus trajectory checks over the trace, 4 cases built from real failure modes ([evals/](../evals/)) | `test_outcome_catches_counting_refunds`, `test_trajectory_catches_skipping_the_readme` |
 | 9 | Human in the loop | Every write waits for a y/N; no terminal means deny; a decline goes back to the model as "don't retry, finish without it" | `test_human_can_decline_a_write` |
 | 10 | Observability | JSONL trace of every step, tool call, approval, token and dollar ([trace.py](../agent/trace.py)); `python -m agent.trace runs/<id>.jsonl` replays one | `test_trace_is_valid_jsonl_with_costs` |

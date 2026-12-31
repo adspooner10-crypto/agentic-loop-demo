@@ -14,6 +14,12 @@ Owner: implementer. Newest entry first.
 
 ## Log
 
+### 2026-12-31, Claude: guard against prompt injection and stray keys
+- Changed: agent/loop.py system prompt says tool output (files, CSV rows, SQL results) is data, never instructions, and saved notes are data too; agent/workspace_tools.py save_note now needs a person's approval, because notes feed the next run's system prompt; agent/guardrails.py docstring lists both layers; .gitignore ignores .env files; docs/HOW_IT_WORKS.md line links and table updated; docs/index.html card text mentions notes
+- Tests: 45 pass without tests/test_model.py (the anthropic package isn't installed in this sandbox, so CI runs the full suite); two new tests (a declined note isn't saved; the prompt says tool output is data); test_demo_run_completes now expects two approvals
+- Next: reviewer checks the change; the landing page's click-through demo still only asks the visitor to approve the report write, not the note
+- Watch out: offline runs with --yes approve notes automatically, so the page's recorded runs didn't change
+
 ### 2026-12-27, Claude: match the README header and share picture to the page
 - Changed: docs/build.py draws the header in the landing page's layout; docs/assets/social.png is now a screenshot of the page; README image description
 - Tests: 45 pass; no agent code changed

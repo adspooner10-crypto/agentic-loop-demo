@@ -6,3 +6,6 @@ sample_workspace/.agent_memory.json
 sample_workspace/reports/*
 !sample_workspace/reports/.gitkeep
 .venv/
+.env
+.env.*
+!.env.example

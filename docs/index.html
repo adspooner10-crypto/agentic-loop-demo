@@ -791,7 +791,7 @@ $('qs').innerHTML = [
   ['A tool fails', 'The error goes back to Claude with a hint on how to fix the call. The run carries on.', 'agent/executor.py'],
   ['It repeats itself', 'The third identical call gets a warning instead of a result. After two warnings, the run ends.', 'agent/loop.py'],
   ['It gets expensive', 'Every run has a step limit and a dollar limit, both checked before each call to Claude.', 'agent/context.py'],
-  ['A person says no', 'Writes wait for approval. With nobody there to ask, the answer is no.', 'agent/guardrails.py'],
+  ['A person says no', 'Writes and saved notes wait for approval. With nobody there to ask, the answer is no.', 'agent/guardrails.py'],
   ['It reaches too far', 'Files stay inside one folder, writes go only to reports, and queries can only read.', 'agent/guardrails.py'],
   ['You need to know why', 'Each step, tool call, token and dollar is written to a log that you can replay.', 'agent/trace.py']
 ].map(([q, a, f]) => `<li><h3>${q}</h3><p>${a}</p><a href="${REPO + f}">${f}</a></li>`).join('')

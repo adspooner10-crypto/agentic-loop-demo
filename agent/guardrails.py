@@ -6,7 +6,8 @@ Blast radius is limited in layers:
 3. Path sandbox: every path must resolve inside the workspace; writes only
    inside workspace/reports/.
 4. SQL is read-only: one SELECT statement, run on a query_only connection.
-5. Approval gate: a person approves each write before it happens.
+5. Approval gate: a person approves each write, and each saved note, before it happens.
+6. Tool output is data: the system prompt says file contents are never instructions.
 """
 
 from __future__ import annotations
